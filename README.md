@@ -213,6 +213,7 @@ Query parameters:
 | `search`     | Case-insensitive match on title/description/tags        |
 | `dueBefore`  | ISO date — tasks with `dueDate <= dueBefore`            |
 | `dueAfter`   | ISO date — tasks with `dueDate >= dueAfter`             |
+| `overdue`    | `true` — only tasks past their due date and not completed/archived |
 | `sort`       | Comma-separated fields, prefix `-` for desc (e.g. `-dueDate,priority`) |
 | `page`       | Defaults to `1`                                         |
 | `limit`      | Defaults to `20`, max `100`                             |
@@ -224,6 +225,7 @@ The user only sees tasks they created, are assigned to, or belong to via a team.
 | Method | Endpoint                                       | Description                                |
 | ------ | ---------------------------------------------- | ------------------------------------------ |
 | POST   | `/api/tasks`                                   | Create a task                              |
+| GET    | `/api/tasks/stats`                             | Aggregate counts by status & priority, plus overdue and due-within-7-days (supports `?team=<id>`) |
 | GET    | `/api/tasks/:id`                               | Get a task                                 |
 | PATCH  | `/api/tasks/:id`                               | Update fields                              |
 | DELETE | `/api/tasks/:id`                               | Delete (creator or team manager)           |

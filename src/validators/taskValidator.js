@@ -47,6 +47,8 @@ const listTaskValidator = [
   query('search').optional().isString().isLength({ max: 200 }),
   query('dueBefore').optional().isISO8601().toDate(),
   query('dueAfter').optional().isISO8601().toDate(),
+  query('overdue').optional().isIn(['true', 'false']).withMessage('overdue must be true or false'),
+  query('tag').optional().isString().isLength({ max: 30 }),
   query('sort').optional().isString().isLength({ max: 60 }),
   query('page').optional().isInt({ min: 1 }).toInt(),
   query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),

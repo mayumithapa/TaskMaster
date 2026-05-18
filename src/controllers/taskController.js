@@ -100,6 +100,7 @@ const buildListQuery = (req) => {
     dueBefore,
     dueAfter,
     tag,
+    overdue,
   } = req.query;
 
   const filter = {};
@@ -117,6 +118,13 @@ const buildListQuery = (req) => {
     if (dueAfter) filter.dueDate.$gte = dueAfter;
   }
 
+  // `overdue=true` means dueDate is in the past and task is not yet done.
+  // It composes with other filters; if `status` was also set we keep it.
+  if (overdue === 'true' || overdue === true) {
+    filter.dueDate = { ...(filter.dueDate || {}), $lt: new Date() };
+    if (!status) filter.status = { $nin: ['completed', 'archived'] };
+  }
+
   if (search) {
     const safe = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(safe, 'i');
@@ -126,23 +134,23 @@ const buildListQuery = (req) => {
   return filter;
 };
 
-const listTasks = asyncHandler(async (req, res) => {
-  const baseFilter = buildListQuery(req);
-
-  // Restrict to tasks the user can see:
-  // - tasks they created
-  // - tasks assigned to them
-  // - tasks in teams they belong to
-  const userTeams = await Team.find({ 'members.user': req.user._id }).select('_id');
+// Resolves the "tasks the current user can see" access filter shared by
+// list and stats endpoints.
+const buildAccessFilter = async (user) => {
+  const userTeams = await Team.find({ 'members.user': user._id }).select('_id');
   const teamIds = userTeams.map((t) => t._id);
-
-  const accessFilter = {
+  return {
     $or: [
-      { createdBy: req.user._id },
-      { assignees: req.user._id },
+      { createdBy: user._id },
+      { assignees: user._id },
       { team: { $in: teamIds } },
     ],
   };
+};
+
+const listTasks = asyncHandler(async (req, res) => {
+  const baseFilter = buildListQuery(req);
+  const accessFilter = await buildAccessFilter(req.user);
 
   const filter = { $and: [baseFilter, accessFilter] };
 
@@ -181,6 +189,62 @@ const listTasks = asyncHandler(async (req, res) => {
         limit,
         total,
         totalPages: Math.ceil(total / limit) || 1,
+      },
+    },
+  });
+});
+
+const getStats = asyncHandler(async (req, res) => {
+  const accessFilter = await buildAccessFilter(req.user);
+  const scope = req.query.team
+    ? { $and: [accessFilter, { team: req.query.team }] }
+    : accessFilter;
+
+  const now = new Date();
+
+  const [byStatus, byPriority, overdue, dueSoon, total] = await Promise.all([
+    Task.aggregate([
+      { $match: scope },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Task.aggregate([
+      { $match: scope },
+      { $group: { _id: '$priority', count: { $sum: 1 } } },
+    ]),
+    Task.countDocuments({
+      $and: [
+        scope,
+        { dueDate: { $lt: now } },
+        { status: { $nin: ['completed', 'archived'] } },
+      ],
+    }),
+    Task.countDocuments({
+      $and: [
+        scope,
+        { dueDate: { $gte: now, $lte: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) } },
+        { status: { $nin: ['completed', 'archived'] } },
+      ],
+    }),
+    Task.countDocuments(scope),
+  ]);
+
+  const toMap = (rows, keys) => {
+    const base = Object.fromEntries(keys.map((k) => [k, 0]));
+    rows.forEach((r) => {
+      if (r._id) base[r._id] = r.count;
+    });
+    return base;
+  };
+
+  res.json({
+    success: true,
+    data: {
+      stats: {
+        total,
+        overdue,
+        dueWithin7Days: dueSoon,
+        byStatus: toMap(byStatus, Task.STATUSES),
+        byPriority: toMap(byPriority, Task.PRIORITIES),
       },
     },
   });
@@ -433,6 +497,7 @@ const deleteAttachment = asyncHandler(async (req, res) => {
 module.exports = {
   createTask,
   listTasks,
+  getStats,
   getTask,
   updateTask,
   deleteTask,

@@ -13,6 +13,7 @@ const {
 const {
   createTask,
   listTasks,
+  getStats,
   getTask,
   updateTask,
   deleteTask,
@@ -31,6 +32,9 @@ router.use(authenticate);
 
 router.get('/', listTaskValidator, validate, listTasks);
 router.post('/', createTaskValidator, validate, createTask);
+
+// Must come before /:id so "stats" is not matched as a task id
+router.get('/stats', getStats);
 
 router.get('/:id', taskIdParam, validate, getTask);
 router.patch('/:id', updateTaskValidator, validate, updateTask);
